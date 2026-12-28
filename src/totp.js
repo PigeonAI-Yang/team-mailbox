@@ -1,0 +1,57 @@
+import { createHmac } from 'node:crypto';
+
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+export function base32Decode(input) {
+  const clean = String(input || '').replace(/[\s-]/g, '').toUpperCase();
+  if (!clean || !/^[A-Z2-7]+={0,6}$/.test(clean)) {
+    throw new Error('TOTP 密钥不是有效的 Base32 字符串');
+  }
+
+  let bits = 0;
+  let value = 0;
+  const output = [];
+
+  for (const char of clean.replace(/=+$/, '')) {
+    const index = BASE32_ALPHABET.indexOf(char);
+    if (index === -1) throw new Error('TOTP 密钥包含无效字符');
+    value = (value << 5) | index;
+    bits += 5;
+    if (bits >= 8) {
+      output.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+
+  if (output.length === 0) throw new Error('TOTP 密钥为空');
+  return Buffer.from(output);
+}
+
+export function generateTotp(secret, timeSeconds = Math.floor(Date.now() / 1000), digits = 6, period = 30) {
+  const key = base32Decode(secret);
+  const counter = Math.floor(Number(timeSeconds) / period);
+  if (!Number.isFinite(counter) || counter < 0) throw new Error('时间无效');
+
+  const counterBuffer = Buffer.alloc(8);
+  counterBuffer.writeBigUInt64BE(BigInt(counter));
+  const digest = createHmac('sha1', key).update(counterBuffer).digest();
+  const offset = digest[digest.length - 1] & 0x0f;
+  const binary =
+    ((digest[offset] & 0x7f) << 24) |
+    ((digest[offset + 1] & 0xff) << 16) |
+    ((digest[offset + 2] & 0xff) << 8) |
+    (digest[offset + 3] & 0xff);
+
+  const modulus = 10 ** digits;
+  return String(binary % modulus).padStart(digits, '0');
+}
+
+export function getTotpNow(secret, digits = 6, period = 30, nowMs = Date.now()) {
+  const timeSeconds = Math.floor(nowMs / 1000);
+  return {
+    code: generateTotp(secret, timeSeconds, digits, period),
+    remaining: period - (timeSeconds % period),
+    period,
+    timestamp: timeSeconds,
+  };
+}

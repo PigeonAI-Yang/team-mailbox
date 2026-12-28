@@ -1,0 +1,11 @@
+{
+  "name": "team-mailbox",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "本机团队邮箱账号管理工具",
+  "scripts": {
+    "start": "bun run src/index.js",
+    "verify": "bun test"
+  }
+}

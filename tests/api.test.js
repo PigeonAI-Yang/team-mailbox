@@ -1,0 +1,132 @@
+import { afterAll, describe, expect, test } from 'bun:test';
+import { createApp } from '../src/app.js';
+import { openDatabase } from '../src/db.js';
+
+const mockSmsServer = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  fetch() {
+    return Response.json({
+      success: true,
+      code: '135790',
+      type: 'verify',
+      login_url: 'http://127.0.0.1/mock-login',
+      email: 'api-fake@icloud.com',
+      message: 'mock success',
+    });
+  },
+});
+
+afterAll(() => {
+  mockSmsServer.stop(true);
+});
+
+function startTestApp() {
+  const db = openDatabase(':memory:');
+  const app = createApp({ db });
+  const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: app.fetch });
+  return { db, server, base: `http://127.0.0.1:${server.port}` };
+}
+
+describe('HTTP API 集成流程', () => {
+  test('首页返回 200，导入 → 列表 → mock 查验证码 → 导出', async () => {
+    const { db, server, base } = startTestApp();
+    try {
+      const home = await fetch(`${base}/`);
+      expect(home.status).toBe(200);
+      expect(await home.text()).toContain('团队邮箱管家');
+
+      const importText = [
+        `api-fake@icloud.com----fake-pass----JBSWY3DPEHPK3PXP----http://127.0.0.1:${mockSmsServer.port}/code`,
+        'outlook-fake@outlook.com----fake-outlook-pass',
+      ].join('\n');
+      const importResponse = await fetch(`${base}/api/import`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: importText }),
+      });
+      expect(importResponse.status).toBe(200);
+      expect(await importResponse.json()).toMatchObject({ added: 2, updated: 0, skipped: 0 });
+
+      const listResponse = await fetch(`${base}/api/accounts`);
+      const list = await listResponse.json();
+      expect(list.accounts).toHaveLength(2);
+      const apiAccount = list.accounts.find((item) => item.email === 'api-fake@icloud.com');
+      const outlookAccount = list.accounts.find((item) => item.email === 'outlook-fake@outlook.com');
+      expect(apiAccount.type).toBe('icloud');
+      expect(outlookAccount.type).toBe('outlook');
+      expect(apiAccount.hasApi).toBe(true);
+      expect(outlookAccount.hasApi).toBe(false);
+
+      const totpResponse = await fetch(`${base}/api/accounts/${apiAccount.id}/totp`);
+      expect(totpResponse.status).toBe(200);
+      const totp = await totpResponse.json();
+      expect(totp.code).toMatch(/^\d{6}$/);
+      expect(totp.remaining).toBeGreaterThan(0);
+      expect(totp.remaining).toBeLessThanOrEqual(30);
+
+      const noApiResponse = await fetch(`${base}/api/accounts/${outlookAccount.id}/fetch-code`, { method: 'POST' });
+      expect(noApiResponse.status).toBe(400);
+
+      const codeResponse = await fetch(`${base}/api/accounts/${apiAccount.id}/fetch-code`, { method: 'POST' });
+      expect(codeResponse.status).toBe(200);
+      expect(await codeResponse.json()).toMatchObject({
+        success: true,
+        code: '135790',
+        type: 'verify',
+        loginUrl: 'http://127.0.0.1/mock-login',
+        message: 'mock success',
+      });
+
+      const detailResponse = await fetch(`${base}/api/accounts/${apiAccount.id}`);
+      const detail = await detailResponse.json();
+      expect(detail.history).toHaveLength(1);
+      expect(detail.history[0].code).toBe('135790');
+
+      const exportResponse = await fetch(`${base}/api/export`);
+      const exported = await exportResponse.text();
+      expect(exported).toContain(`api-fake@icloud.com----fake-pass----JBSWY3DPEHPK3PXP----http://127.0.0.1:${mockSmsServer.port}/code`);
+      expect(exported).toContain('outlook-fake@outlook.com----fake-outlook-pass--------');
+    } finally {
+      server.stop(true);
+      db.close();
+    }
+  });
+
+  test('账号新增、编辑、筛选与删除', async () => {
+    const { db, server, base } = startTestApp();
+    try {
+      const createdResponse = await fetch(`${base}/api/accounts`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          email: 'manual-fake@example.com',
+          password: 'fake-pass',
+          type: 'other',
+          status: 'pending',
+          notes: '测试备注',
+        }),
+      });
+      expect(createdResponse.status).toBe(201);
+      const { account } = await createdResponse.json();
+
+      const updatedResponse = await fetch(`${base}/api/accounts/${account.id}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'limited', type: 'other', notes: '改后的备注' }),
+      });
+      expect(updatedResponse.status).toBe(200);
+      expect((await updatedResponse.json()).account.status).toBe('limited');
+
+      const filtered = await fetch(`${base}/api/accounts?q=manual-fake&status=limited`);
+      expect((await filtered.json()).accounts).toHaveLength(1);
+
+      const deleteResponse = await fetch(`${base}/api/accounts/${account.id}`, { method: 'DELETE' });
+      expect(deleteResponse.status).toBe(200);
+      expect((await fetch(`${base}/api/accounts`)).status).toBe(200);
+    } finally {
+      server.stop(true);
+      db.close();
+    }
+  });
+});

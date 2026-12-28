@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>团队邮箱管家</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">本机工具 · 仅监听 127.0.0.1</p>
+        <h1>团队邮箱管家</h1>
+        <p class="subtitle">集中管理团队邮箱账号、TOTP 动态码与接码验证码，数据只保存在本机 SQLite。</p>
+      </div>
+      <div class="hero-actions">
+        <button class="btn secondary" id="btnExport" type="button">导出账号</button>
+        <button class="btn primary" id="btnNew" type="button">新增账号</button>
+      </div>
+    </header>
+
+    <section class="stats-grid" aria-label="账号统计">
+      <div class="stat-card">
+        <span class="stat-label">全部账号</span>
+        <strong id="statTotal">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">正常</span>
+        <strong id="statNormal">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">待验证</span>
+        <strong id="statPending">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">限流 / 停用</span>
+        <strong id="statRisk">0</strong>
+      </div>
+    </section>
+
+    <main class="main-layout">
+      <aside class="side-column">
+        <section class="card import-card">
+          <div class="card-title-row">
+            <div>
+              <h2>批量导入</h2>
+              <p>每行一个账号，粘贴后自动解析。</p>
+            </div>
+          </div>
+          <textarea id="importText" rows="8" spellcheck="false" placeholder="邮箱----密码----TOTP密钥----接码API链接&#10;outlook@example.com----password&#10;或 CSV / Tab 分隔"></textarea>
+          <div class="import-actions">
+            <button class="btn primary wide" id="btnImport" type="button">开始导入</button>
+          </div>
+          <div class="import-result" id="importResult" hidden></div>
+        </section>
+
+        <section class="card help-card">
+          <h2>导入规则</h2>
+          <ul>
+            <li>优先格式：<code>邮箱----密码----TOTP密钥----接码API链接</code></li>
+            <li>支持两段的 <code>邮箱----密码</code>，也支持 CSV 或 Tab 分隔。</li>
+            <li>忽略空行和首尾空白；同一批内容里邮箱重复时保留首次出现行。</li>
+            <li>邮箱已存在时会用导入内容覆盖密码、TOTP 密钥和接码链接；类型、状态、备注保留不变。</li>
+          </ul>
+        </section>
+      </aside>
+
+      <section class="content-column">
+        <div class="toolbar card">
+          <label class="search-box">
+            <span>搜索</span>
+            <input id="searchInput" type="search" placeholder="邮箱或备注关键词">
+          </label>
+          <label>
+            <span>类型</span>
+            <select id="typeFilter">
+              <option value="">全部类型</option>
+              <option value="icloud">iCloud</option>
+              <option value="outlook">Outlook</option>
+              <option value="other">其他</option>
+            </select>
+          </label>
+          <label>
+            <span>状态</span>
+            <select id="statusFilter">
+              <option value="">全部状态</option>
+              <option value="normal">正常</option>
+              <option value="pending">待验证</option>
+              <option value="limited">限流</option>
+              <option value="disabled">停用</option>
+            </select>
+          </label>
+          <button class="btn ghost" id="btnResetFilters" type="button">重置</button>
+        </div>
+
+        <div class="empty-state card" id="emptyState" hidden>
+          <h2>暂无账号</h2>
+          <p>从左侧批量导入，或点击右上角“新增账号”。</p>
+        </div>
+
+        <div class="accounts-grid" id="accountsList" aria-live="polite"></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog class="modal" id="accountDialog">
+    <form id="accountForm" method="dialog" class="modal-card">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">账号信息</p>
+          <h2 id="accountDialogTitle">新增账号</h2>
+        </div>
+        <button class="icon-btn" type="button" data-close-dialog aria-label="关闭">×</button>
+      </div>
+      <input type="hidden" id="accountId">
+      <div class="form-grid">
+        <label class="full">
+          <span>邮箱</span>
+          <input id="formEmail" type="email" required autocomplete="off" placeholder="name@example.com">
+        </label>
+        <label class="full">
+          <span>密码</span>
+          <input id="formPassword" type="text" required autocomplete="off" placeholder="账号密码">
+        </label>
+        <label class="full">
+          <span>TOTP 密钥</span>
+          <input id="formTotp" type="text" autocomplete="off" placeholder="Base32 密钥，可留空">
+        </label>
+        <label class="full">
+          <span>接码 API 链接</span>
+          <input id="formApiUrl" type="url" autocomplete="off" placeholder="https://...，可留空">
+        </label>
+        <label>
+          <span>类型</span>
+          <select id="formType">
+            <option value="icloud">iCloud</option>
+            <option value="outlook">Outlook</option>
+            <option value="other">其他</option>
+          </select>
+        </label>
+        <label>
+          <span>状态</span>
+          <select id="formStatus">
+            <option value="normal">正常</option>
+            <option value="pending">待验证</option>
+            <option value="limited">限流</option>
+            <option value="disabled">停用</option>
+          </select>
+        </label>
+        <label class="full">
+          <span>备注</span>
+          <textarea id="formNotes" rows="3" placeholder="用途、负责人、注意事项等"></textarea>
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button class="btn ghost" type="button" data-close-dialog>取消</button>
+        <button class="btn primary" type="submit">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal wide-modal" id="detailDialog">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">账号详情</p>
+          <h2 id="detailTitle">账号详情</h2>
+        </div>
+        <button class="icon-btn" type="button" data-close-dialog aria-label="关闭">×</button>
+      </div>
+      <div id="detailContent" class="detail-content"></div>
+    </div>
+  </dialog>
+
+  <dialog class="modal wide-modal" id="exportDialog">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">导出</p>
+          <h2>账号导出文本</h2>
+        </div>
+        <button class="icon-btn" type="button" data-close-dialog aria-label="关闭">×</button>
+      </div>
+      <textarea id="exportText" class="export-text" rows="12" spellcheck="false" readonly></textarea>
+      <div class="modal-actions">
+        <button class="btn ghost" type="button" data-close-dialog>关闭</button>
+        <button class="btn primary" id="btnCopyExport" type="button">复制全部</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
