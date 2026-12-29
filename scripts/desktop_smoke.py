@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import ctypes
-import os
-import subprocess
-import sys
-import time
+import os, subprocess, sys, time
 import urllib.request
 from ctypes import wintypes
 from pathlib import Path
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 from _desktop_smoke_lib import (
     DbSnapshot,
