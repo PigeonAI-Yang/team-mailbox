@@ -57,9 +57,9 @@ bun run verify
 ## 开发与门禁
 
 - 提交前运行 `bun run verify`；只跑类型检查可用 `bun run typecheck`，只跑 ESLint 可用 `bun run lint`，只跑仓库护栏可用 `bun run guard`。
-- CI 的 `verify` 检查必须在 PR 中通过后才允许合并。
-- 变更流程：分支 → PR → `verify` 绿 → squash merge；`main` 使用线性历史，禁止强推和删除。
-- 护栏覆盖行数上限、禁跳过/禁静默、前端外链、本机绑定、脱敏和真实数据不入库。
+- CI 的 `verify`、`gate-integrity`、`desktop-smoke` 检查必须在 PR 中通过后才允许合并。
+- 变更流程：分支 → PR → CI 绿 → squash merge；`main` 使用线性历史，禁止强推和删除。
+- 护栏覆盖行数上限、禁跳过/禁静默、前端外链、本机绑定、脱敏、真实数据不入库和门禁防篡改；桌面冒烟可用 `python scripts/desktop_smoke.py` 本地运行。
 
 ## 导入格式
 
