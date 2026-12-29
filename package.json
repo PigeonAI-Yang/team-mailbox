@@ -5,8 +5,13 @@
   "type": "module",
   "description": "本机团队邮箱账号管理工具",
   "scripts": {
-    "start": "bun run src/index.js",
-    "verify": "bun test && bun scripts/guard.mjs",
-    "guard": "bun scripts/guard.mjs"
+    "start": "bun run src/index.ts",
+    "verify": "bun test && bun run typecheck && bun scripts/guard.mjs",
+    "guard": "bun scripts/guard.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "typescript": "7.1.2"
   }
 }

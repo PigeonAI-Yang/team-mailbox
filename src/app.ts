@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Database } from 'bun:sqlite';
 import {
   ACCOUNT_STATUSES,
   ACCOUNT_TYPES,
@@ -14,21 +15,23 @@ import {
   listCodeHistory,
   openDatabase,
   updateAccount,
-} from './db.js';
-import { isValidEmail } from './importer.js';
-import { fetchCodeForAccount } from './proxy.js';
-import { getTotpNow } from './totp.js';
+} from './db.ts';
+import type { AccountCreateInput, AccountPatch, AccountStatus } from './db.ts';
+import { isValidEmail } from './importer.ts';
+import type { AccountType } from './importer.ts';
+import { fetchCodeForAccount } from './proxy.ts';
+import { getTotpNow } from './totp.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
 
-const SECURITY_HEADERS = {
+const SECURITY_HEADERS: Record<string, string> = {
   'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'",
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
 };
 
-const MIME_TYPES = {
+const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -37,18 +40,22 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
 };
 
-function json(data, status = 200) {
+export interface App {
+  fetch(request: Request): Promise<Response>;
+}
+
+function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: { 'content-type': 'application/json; charset=utf-8', ...SECURITY_HEADERS },
   });
 }
 
-function error(message, status = 400, extra = {}) {
+function error(message: string, status = 400, extra: Record<string, unknown> = {}): Response {
   return json({ error: message, ...extra }, status);
 }
 
-async function readJson(request) {
+async function readJson(request: Request): Promise<unknown> {
   try {
     return await request.json();
   } catch {
@@ -56,14 +63,28 @@ async function readJson(request) {
   }
 }
 
-function normalizeTotpSecret(value) {
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+}
+
+function normalizeTotpSecret(value: unknown): string {
   return String(value || '').replace(/[\s-]/g, '').toUpperCase();
 }
 
-function sanitizeAccountPayload(body, { partial = false } = {}) {
-  const input = body || {};
-  const output = {};
-  const has = (key) => Object.prototype.hasOwnProperty.call(input, key);
+function isAccountType(value: unknown): value is AccountType {
+  return ACCOUNT_TYPES.some((type) => type === value);
+}
+
+function isAccountStatus(value: unknown): value is AccountStatus {
+  return ACCOUNT_STATUSES.some((status) => status === value);
+}
+
+function sanitizeAccountPayload(body: unknown, options?: { partial?: false }): AccountCreateInput;
+function sanitizeAccountPayload(body: unknown, options: { partial: true }): AccountPatch;
+function sanitizeAccountPayload(body: unknown, { partial = false }: { partial?: boolean } = {}): AccountPatch {
+  const input = asRecord(body);
+  const output: AccountPatch = {};
+  const has = (key: string): boolean => Object.prototype.hasOwnProperty.call(input, key);
 
   if (!partial || has('email')) {
     const email = String(input.email || '').trim().toLowerCase();
@@ -86,7 +107,7 @@ function sanitizeAccountPayload(body, { partial = false } = {}) {
   if (!partial || has('apiUrl')) {
     const apiUrl = String(input.apiUrl ?? input.api_url ?? '').trim();
     if (apiUrl) {
-      let parsed;
+      let parsed: URL;
       try {
         parsed = new URL(apiUrl);
       } catch {
@@ -98,12 +119,12 @@ function sanitizeAccountPayload(body, { partial = false } = {}) {
   }
 
   if (has('type')) {
-    if (!ACCOUNT_TYPES.includes(input.type)) throw new Error('账号类型无效');
+    if (!isAccountType(input.type)) throw new Error('账号类型无效');
     output.type = input.type;
   }
 
   if (has('status')) {
-    if (!ACCOUNT_STATUSES.includes(input.status)) throw new Error('账号状态无效');
+    if (!isAccountStatus(input.status)) throw new Error('账号状态无效');
     output.status = input.status;
   }
 
@@ -116,7 +137,7 @@ function sanitizeAccountPayload(body, { partial = false } = {}) {
   return output;
 }
 
-async function serveStatic(pathname) {
+async function serveStatic(pathname: string): Promise<Response> {
   const requested = pathname === '/' ? 'index.html' : pathname.replace(/^\//, '');
   if (!/^[a-zA-Z0-9._-]+$/.test(requested)) return error('Not found', 404);
   const filePath = path.join(PUBLIC_DIR, requested);
@@ -136,14 +157,14 @@ async function serveStatic(pathname) {
   }
 }
 
-function parseId(value) {
+function parseId(value: string | undefined): number | null {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-export function createApp({ db }) {
+export function createApp({ db }: { db: Database }): App {
   return {
-    async fetch(request) {
+    async fetch(request: Request): Promise<Response> {
       const url = new URL(request.url);
       const pathname = url.pathname;
       const method = request.method.toUpperCase();
@@ -172,7 +193,7 @@ export function createApp({ db }) {
         }
 
         if (pathname === '/api/import' && method === 'POST') {
-          const body = await readJson(request);
+          const body = asRecord(await readJson(request));
           if (typeof body.text !== 'string') return error('缺少导入文本');
           return json(importAccounts(db, body.text));
         }
@@ -230,7 +251,13 @@ export function createApp({ db }) {
   };
 }
 
-export function startServer({ port = 8788, hostname = '127.0.0.1', dbPath = path.resolve(__dirname, '..', 'data', 'team-mailbox.sqlite') } = {}) {
+interface StartServerOptions {
+  port?: number;
+  hostname?: string;
+  dbPath?: string;
+}
+
+export function startServer({ port = 8788, hostname = '127.0.0.1', dbPath = path.resolve(__dirname, '..', 'data', 'team-mailbox.sqlite') }: StartServerOptions = {}): Bun.Server<undefined> {
   const db = openDatabase(dbPath);
   const app = createApp({ db });
   return Bun.serve({ hostname, port, fetch: app.fetch });

@@ -1,21 +1,42 @@
-export function inferType(email) {
+export type AccountType = 'icloud' | 'outlook' | 'other';
+
+export interface ImportEntry {
+  lineNumber: number;
+  email: string;
+  password: string;
+  totpSecret: string;
+  apiUrl: string;
+}
+
+export interface ImportSkippedRow {
+  lineNumber: number;
+  line: string;
+  reason: string;
+}
+
+export interface ParseImportResult {
+  entries: ImportEntry[];
+  skipped: ImportSkippedRow[];
+}
+
+export function inferType(email: string): AccountType {
   const domain = String(email).split('@')[1]?.toLowerCase() || '';
   if (['icloud.com', 'me.com', 'mac.com'].includes(domain)) return 'icloud';
   if (['outlook.com', 'hotmail.com', 'live.com', 'msn.com'].includes(domain)) return 'outlook';
   return 'other';
 }
 
-export function isValidEmail(email) {
+export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || ''));
 }
 
-function parseCsvLine(line) {
-  const out = [];
+function parseCsvLine(line: string): string[] {
+  const out: string[] = [];
   let current = '';
   let inQuotes = false;
 
   for (let i = 0; i < line.length; i += 1) {
-    const char = line[i];
+    const char = line.charAt(i);
     if (inQuotes) {
       if (char === '"') {
         if (line[i + 1] === '"') {
@@ -40,17 +61,17 @@ function parseCsvLine(line) {
   return out;
 }
 
-function splitImportLine(line) {
+function splitImportLine(line: string): string[] {
   if (line.includes('----')) return line.split('----');
   if (line.includes('\t')) return line.split('\t');
   if (line.includes(',')) return parseCsvLine(line);
   return [line];
 }
 
-export function parseImportText(text) {
-  const entries = [];
-  const skipped = [];
-  const seen = new Set();
+export function parseImportText(text: string): ParseImportResult {
+  const entries: ImportEntry[] = [];
+  const skipped: ImportSkippedRow[] = [];
+  const seen = new Set<string>();
   const lines = String(text || '').split(/\r?\n/);
 
   lines.forEach((rawLine, index) => {

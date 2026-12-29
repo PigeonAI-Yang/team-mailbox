@@ -1,4 +1,4 @@
-import { startServer } from './app.js';
+import { startServer } from './app.ts';
 
 const server = startServer();
 console.log(`团队邮箱管家已启动：http://${server.hostname}:${server.port}`);
