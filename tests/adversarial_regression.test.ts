@@ -35,6 +35,12 @@ async function errorBody(response: Response): Promise<{ error?: string }> {
   return typeof body === 'object' && body !== null ? body as { error?: string } : {};
 }
 
+function apiFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  if (!headers.has('host')) headers.set('host', '127.0.0.1:8788');
+  return fetch(input, { ...init, headers });
+}
+
 describe('对抗验收产品回归 B1-B8', () => {
   test('B1 导出导入 round-trip 保留分隔符、换行、引号、逗号和首尾空白', () => {
     const source = openDatabase(':memory:');
@@ -88,38 +94,40 @@ describe('对抗验收产品回归 B1-B8', () => {
   test('B3 Host、Origin、Sec-Fetch-Site、Content-Type 与防点击劫持响应头生效', async () => {
     const { db, server, base } = startTestServer();
     try {
-      const spoofedHost = await fetch(`${base}/api/accounts`, { headers: { host: 'evil.example' } });
+      const spoofedHost = await apiFetch(`${base}/api/accounts`, { headers: { host: 'evil.example' } });
       expect(spoofedHost.status).toBe(403);
+      const wrongLoopbackPort = await apiFetch(`${base}/api/accounts`, { headers: { host: '127.0.0.1:9999' } });
+      expect(wrongLoopbackPort.status).toBe(403);
 
-      const evilOrigin = await fetch(`${base}/api/accounts`, {
+      const evilOrigin = await apiFetch(`${base}/api/accounts`, {
         method: 'POST',
         headers: { ...JSON_HEADERS, origin: 'http://evil.example' },
         body: JSON.stringify({ email: 'csrf@example.com', password: 'pw' }),
       });
       expect(evilOrigin.status).toBe(403);
 
-      const plainText = await fetch(`${base}/api/accounts`, {
+      const plainText = await apiFetch(`${base}/api/accounts`, {
         method: 'POST',
         headers: { 'content-type': 'text/plain' },
         body: '{}',
       });
       expect(plainText.status).toBe(415);
 
-      const crossSite = await fetch(`${base}/api/accounts`, {
+      const crossSite = await apiFetch(`${base}/api/accounts`, {
         method: 'POST',
         headers: { ...JSON_HEADERS, 'sec-fetch-site': 'cross-site' },
         body: '{}',
       });
       expect(crossSite.status).toBe(403);
 
-      const sameOrigin = await fetch(`${base}/api/accounts`, {
+      const sameOrigin = await apiFetch(`${base}/api/accounts`, {
         method: 'POST',
         headers: { ...JSON_HEADERS, origin: 'http://127.0.0.1:8788', 'sec-fetch-site': 'same-origin' },
         body: JSON.stringify({ email: 'same-origin@example.com', password: 'pw' }),
       });
       expect(sameOrigin.status).toBe(201);
 
-      const home = await fetch(`${base}/`);
+      const home = await apiFetch(`${base}/`);
       expect(home.headers.get('x-frame-options')).toBe('DENY');
       expect(home.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
       expect(home.headers.get('access-control-allow-origin')).toBeNull();
@@ -156,20 +164,20 @@ describe('对抗验收产品回归 B1-B8', () => {
     const { db, server, base } = startTestServer();
     try {
       const payload = { email: 'dupe@example.com', password: 'pw' };
-      const first = await fetch(`${base}/api/accounts`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(payload) });
+      const first = await apiFetch(`${base}/api/accounts`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(payload) });
       expect(first.status).toBe(201);
-      const second = await fetch(`${base}/api/accounts`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(payload) });
+      const second = await apiFetch(`${base}/api/accounts`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(payload) });
       expect(second.status).toBe(400);
       expect((await errorBody(second)).error).toBe('该邮箱已存在');
 
-      const other = await fetch(`${base}/api/accounts`, {
+      const other = await apiFetch(`${base}/api/accounts`, {
         method: 'POST',
         headers: JSON_HEADERS,
         body: JSON.stringify({ email: 'other@example.com', password: 'pw' }),
       });
       const otherBody: unknown = await other.json();
       const otherId = (otherBody as { account: { id: number } }).account.id;
-      const duplicatePut = await fetch(`${base}/api/accounts/${otherId}`, {
+      const duplicatePut = await apiFetch(`${base}/api/accounts/${otherId}`, {
         method: 'PUT',
         headers: JSON_HEADERS,
         body: JSON.stringify({ email: 'dupe@example.com' }),

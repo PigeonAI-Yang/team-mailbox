@@ -5,7 +5,7 @@ export const SECURITY_HEADERS: Record<string, string> = {
   'x-frame-options': 'DENY',
 };
 
-const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i;
+const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost)(?::8788)?$/i;
 const ALLOWED_ORIGINS = new Set(['http://127.0.0.1:8788', 'http://localhost:8788']);
 
 export interface SecurityRejection {

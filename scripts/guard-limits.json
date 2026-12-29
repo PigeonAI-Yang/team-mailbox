@@ -22,7 +22,7 @@
   "src/db_history.ts": 60, "src/proxy.ts": 97,
   "src/index.ts": 5, "src/security.ts": 28,
   "src/totp.ts": 64, "start.bat": 19,
-  "tests/adversarial_regression.test.ts": 228, "tests/api.test.ts": 183,
+  "tests/adversarial_regression.test.ts": 236, "tests/api.test.ts": 189,
   "tests/gate_integrity.test.ts": 87,
   "tests/importer.test.ts": 80, "tests/proxy.test.ts": 88,
   "tests/totp.test.ts": 40, "tsconfig.json": 22
