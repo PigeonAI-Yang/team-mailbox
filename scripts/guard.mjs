@@ -6,8 +6,11 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIMITS_FILE = 'scripts/guard-limits.json';
 const BACKSLASH = String.fromCharCode(92);
-const MANAGED_EXTENSIONS = new Set(['.js', '.ts', '.mjs', '.css', '.html', '.py', '.ps1', '.md', '.json', '.bat', '.yml', '.yaml']);
-const EXTRA_MANAGED_FILES = new Set(['.gitignore']);
+const BINARY_OR_GENERATED_EXTENSIONS = new Set([
+  '.ico', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.woff', '.woff2', '.ttf', '.otf', '.pdf', '.zip', '.sqlite',
+]);
+// bun.lock 是生成的大型文本锁文件；行数不代表源码复杂度，显式豁免但仍受其他 guard 规则扫描。
+const LINE_LIMIT_EXEMPT_FILES = new Set(['bun.lock']);
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
 
 function trackedFiles() {
@@ -35,7 +38,8 @@ function lineOf(text, index) {
 }
 
 function isManagedSource(rel) {
-  return MANAGED_EXTENSIONS.has(path.posix.extname(rel)) || EXTRA_MANAGED_FILES.has(rel);
+  if (LINE_LIMIT_EXEMPT_FILES.has(rel) || BINARY_OR_GENERATED_EXTENSIONS.has(path.posix.extname(rel))) return false;
+  return !isBinary(rel);
 }
 
 function isBinary(rel) {
@@ -97,6 +101,16 @@ function ruleNoSkipOrSilence() {
     'eslint-' + 'disable',
     '# ' + 'noqa',
   ];
+  // bun:test 的条件跳过/筛选变体只在 tests/ 禁用，避免误伤 src/ 中合法的同名业务标识。
+  const forbiddenInTests = [
+    { label: '.' + 'skip' + 'If(', pattern: /\.\s*skipIf\s*\(/ },
+    { label: '.' + 'only' + 'If(', pattern: /\.\s*onlyIf\s*\(/ },
+    { label: '.' + 'todo' + 'If(', pattern: /\.\s*todoIf\s*\(/ },
+    { label: '.' + 'if' + '(', pattern: /\.\s*if\s*\(/ },
+    { label: 'skip' + 'If(', pattern: /(?<![.A-Za-z0-9_$])skipIf\s*\(/ },
+    { label: 'only' + 'If(', pattern: /(?<![.A-Za-z0-9_$])onlyIf\s*\(/ },
+    { label: 'todo' + 'If(', pattern: /(?<![.A-Za-z0-9_$])todoIf\s*\(/ },
+  ];
   const inScope = (rel) => /^(tests|src|public|scripts)\//.test(rel);
   const hasForbiddenToken = (line, token) => {
     let index = line.indexOf(token);
@@ -114,6 +128,11 @@ function ruleNoSkipOrSilence() {
     lines.forEach((line, index) => {
       for (const token of forbidden) {
         if (hasForbiddenToken(line, token)) details.push(`${rel}:${index + 1} 命中禁用标记 ${token}`);
+      }
+      if (rel.startsWith('tests/')) {
+        for (const { label, pattern } of forbiddenInTests) {
+          if (pattern.test(line)) details.push(`${rel}:${index + 1} 命中禁用标记 ${label}`);
+        }
       }
     });
     return details;
