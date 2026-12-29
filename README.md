@@ -125,18 +125,26 @@ outlook-fake@outlook.com----fake-outlook-pass
 ```text
 team-mailbox/
 ├─ public/
-│  ├─ index.html      # 单页界面
-│  ├─ styles.css      # 本地样式
-│  └─ app.js          # 前端交互
+│  ├─ index.html       # 单页界面
+│  ├─ app.js           # 浏览器 ES module 入口
+│  ├─ js/              # 前端交互模块
+│  └─ styles/          # 本地样式模块（按原顺序加载）
 ├─ src/
-│  ├─ index.js        # 启动入口
-│  ├─ app.js          # HTTP 路由与静态资源服务
-│  ├─ db.js           # SQLite schema、账号 CRUD、导入导出、历史
-│  ├─ importer.js     # 导入文本解析
-│  ├─ proxy.js        # 接码 API 本机代理
-│  └─ totp.js         # RFC 6238 TOTP
-├─ tests/             # 假数据 + 本机 mock 测试
-├─ data/              # 本机 SQLite 数据，已 gitignore
-├─ start.bat          # Windows 一键启动
+│  ├─ index.ts         # 启动入口
+│  ├─ app.ts           # HTTP 路由与静态资源服务
+│  ├─ db.ts            # SQLite schema、账号 CRUD、导入导出、统计
+│  ├─ db_history.ts    # 验证码历史读写（由 db.ts re-export）
+│  ├─ importer.ts      # 导入文本解析
+│  ├─ proxy.ts         # 接码 API 本机代理
+│  └─ totp.ts          # RFC 6238 TOTP
+├─ desktop_app.py       # 桌面壳入口
+├─ desktop_backend.py   # 后端探测与 Bun 子进程
+├─ desktop_window.py    # pywebview 窗口与关闭守护
+├─ desktop_win.py       # Windows 单实例与 Job Object
+├─ desktop_logging.py   # 桌面端日志初始化
+├─ desktop_config.py    # 桌面端共享常量
+├─ tests/               # 假数据 + 本机 mock 测试
+├─ data/                # 本机 SQLite 数据，已 gitignore
+├─ start.bat            # Windows 一键启动
 └─ package.json
 ```

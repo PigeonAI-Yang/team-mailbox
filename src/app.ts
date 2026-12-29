@@ -139,9 +139,10 @@ function sanitizeAccountPayload(body: unknown, { partial = false }: { partial?: 
 
 async function serveStatic(pathname: string): Promise<Response> {
   const requested = pathname === '/' ? 'index.html' : pathname.replace(/^\//, '');
-  if (!/^[a-zA-Z0-9._-]+$/.test(requested)) return error('Not found', 404);
-  const filePath = path.join(PUBLIC_DIR, requested);
-  if (!filePath.startsWith(PUBLIC_DIR)) return error('Not found', 404);
+  if (!/^[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/.test(requested)) return error('Not found', 404);
+  if (requested.split('/').some((segment) => segment === '..')) return error('Not found', 404);
+  const filePath = path.resolve(PUBLIC_DIR, requested);
+  if (!filePath.startsWith(PUBLIC_DIR + path.sep)) return error('Not found', 404);
 
   try {
     const content = await readFile(filePath);
