@@ -17,19 +17,22 @@ import {
   updateAccount,
 } from './db.ts';
 import type { AccountCreateInput, AccountPatch, AccountStatus } from './db.ts';
-import { isValidEmail } from './importer.ts';
-import type { AccountType } from './importer.ts';
+import {
+  assertCleanText,
+  BusinessError,
+  isValidEmail,
+  isValidTotpSecret,
+  normalizeTotpSecret,
+  validateApiUrl,
+} from './account_validation.ts';
+import type { AccountType } from './account_validation.ts';
+import { SECURITY_HEADERS, validateRequestSecurity } from './security.ts';
 import { fetchCodeForAccount } from './proxy.ts';
 import { getTotpNow } from './totp.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
 
-const SECURITY_HEADERS: Record<string, string> = {
-  'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'",
-  'x-content-type-options': 'nosniff',
-  'referrer-policy': 'no-referrer',
-};
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -67,10 +70,6 @@ function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
 }
 
-function normalizeTotpSecret(value: unknown): string {
-  return String(value || '').replace(/[\s-]/g, '').toUpperCase();
-}
-
 function isAccountType(value: unknown): value is AccountType {
   return ACCOUNT_TYPES.some((type) => type === value);
 }
@@ -88,49 +87,44 @@ function sanitizeAccountPayload(body: unknown, { partial = false }: { partial?: 
 
   if (!partial || has('email')) {
     const email = String(input.email || '').trim().toLowerCase();
-    if (!isValidEmail(email)) throw new Error('邮箱格式无效');
+    if (!isValidEmail(email)) throw new BusinessError('邮箱格式无效');
     output.email = email;
   }
 
   if (!partial || has('password')) {
     const password = String(input.password || '').trim();
-    if (!password) throw new Error('密码不能为空');
+    if (!password) throw new BusinessError('密码不能为空');
+    assertCleanText(password, '密码', { allowWhitespace: true });
     output.password = password;
   }
 
   if (!partial || has('totpSecret')) {
     const totpSecret = normalizeTotpSecret(input.totpSecret ?? input.totp_secret);
-    if (totpSecret && !/^[A-Z2-7]+={0,6}$/.test(totpSecret)) throw new Error('TOTP 密钥应为 Base32 字符');
+    if (!isValidTotpSecret(totpSecret)) throw new BusinessError('TOTP 密钥应为 Base32 字符');
     output.totpSecret = totpSecret;
   }
 
   if (!partial || has('apiUrl')) {
     const apiUrl = String(input.apiUrl ?? input.api_url ?? '').trim();
-    if (apiUrl) {
-      let parsed: URL;
-      try {
-        parsed = new URL(apiUrl);
-      } catch {
-        throw new Error('接码 API 链接不是有效 URL');
-      }
-      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('接码 API 链接仅支持 http/https');
-    }
+    const apiUrlError = validateApiUrl(apiUrl);
+    if (apiUrlError) throw new BusinessError(apiUrlError);
     output.apiUrl = apiUrl;
   }
 
   if (has('type')) {
-    if (!isAccountType(input.type)) throw new Error('账号类型无效');
+    if (!isAccountType(input.type)) throw new BusinessError('账号类型无效');
     output.type = input.type;
   }
 
   if (has('status')) {
-    if (!isAccountStatus(input.status)) throw new Error('账号状态无效');
+    if (!isAccountStatus(input.status)) throw new BusinessError('账号状态无效');
     output.status = input.status;
   }
 
   if (has('notes')) {
     const notes = String(input.notes || '').trim();
-    if (notes.length > 2000) throw new Error('备注不能超过 2000 字');
+    if (notes.length > 2000) throw new BusinessError('备注不能超过 2000 字');
+    assertCleanText(notes, '备注', { allowWhitespace: true });
     output.notes = notes;
   }
 
@@ -171,6 +165,9 @@ export function createApp({ db }: { db: Database }): App {
       const method = request.method.toUpperCase();
 
       try {
+        const rejection = validateRequestSecurity(request, method);
+        if (rejection) return error(rejection.message, rejection.status);
+
         if (!pathname.startsWith('/api/')) {
           if (method !== 'GET' && method !== 'HEAD') return error('Method not allowed', 405);
           return serveStatic(pathname);
@@ -245,7 +242,7 @@ export function createApp({ db }: { db: Database }): App {
 
         return error('Method not allowed', 405);
       } catch (caught) {
-        if (caught instanceof Error) return error(caught.message, 400);
+        if (caught instanceof BusinessError) return error(caught.message, 400);
         return error('服务器内部错误', 500);
       }
     },

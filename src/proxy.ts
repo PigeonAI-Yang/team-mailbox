@@ -1,6 +1,8 @@
 import type { Database } from 'bun:sqlite';
-import { addCodeHistory } from './db.ts';
+import { addCodeHistory, getAccount } from './db.ts';
 import type { Account, CodeHistoryInput } from './db.ts';
+
+export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export interface FetchCodeResult extends CodeHistoryInput {
   code: string;
@@ -29,7 +31,7 @@ function asRecord(value: unknown): Record<string, unknown> {
 export async function fetchCodeForAccount(
   db: Database,
   account: Pick<Account, 'id' | 'api_url'> | null | undefined,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: FetchLike = fetch,
 ): Promise<FetchCodeResult> {
   if (!account?.api_url) {
     return { success: false, code: '', loginUrl: '', type: '', message: '该账号没有配置接码 API 链接', skipped: true };
@@ -37,6 +39,9 @@ export async function fetchCodeForAccount(
 
   const accountId = account.id;
   const finish = (result: FetchCodeResult): FetchCodeResult => {
+    if (!getAccount(db, accountId)) {
+      return { ...result, success: false, code: '', loginUrl: '', type: '', message: '账号已删除', skipped: true };
+    }
     addCodeHistory(db, accountId, result);
     return result;
   };

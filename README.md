@@ -75,7 +75,7 @@ bun run verify
 邮箱----密码
 ```
 
-也兼容同样字段顺序的 CSV 或 Tab 分隔。解析规则：
+也兼容同样字段顺序的 CSV 或 Tab 分隔；含引号、逗号或 Tab 的行优先按对应格式解析。解析规则：
 
 - 忽略空行和每行首尾空白
 - 字段顺序固定为：邮箱、密码、TOTP 密钥、接码 API 链接
@@ -101,7 +101,7 @@ outlook-fake@outlook.com----fake-outlook-pass
 - 每个账号可单独开启 5 秒自动轮询；开关状态保存在当前浏览器 localStorage
 - 没有接码 API 链接的账号，“查验证码”按钮置灰
 - 支持新增、编辑、删除（有确认）、按文本搜索、按类型和状态筛选
-- 导出格式与导入格式一致：`邮箱----密码----TOTP密钥----接码API链接`
+- 导出格式与导入格式一致：普通行仍是 `邮箱----密码----TOTP密钥----接码API链接`；字段含 `----`、换行、引号、逗号或控制字符时使用 `enc:` 百分号转义，导入会自动还原
 
 ## 安全注意事项
 
@@ -134,7 +134,9 @@ team-mailbox/
 │  ├─ app.ts           # HTTP 路由与静态资源服务
 │  ├─ db.ts            # SQLite schema、账号 CRUD、导入导出、统计
 │  ├─ db_history.ts    # 验证码历史读写（由 db.ts re-export）
-│  ├─ importer.ts      # 导入文本解析
+│  ├─ importer.ts      # 导入文本解析与导出转义
+│  ├─ account_validation.ts # 账号字段与格式校验
+│  ├─ security.ts      # Host/Origin/Content-Type/框架防护
 │  ├─ proxy.ts         # 接码 API 本机代理
 │  └─ totp.ts          # RFC 6238 TOTP
 ├─ desktop_app.py       # 桌面壳入口

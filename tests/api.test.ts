@@ -116,10 +116,10 @@ describe('HTTP API 集成流程', () => {
       expect(totp.remaining).toBeGreaterThan(0);
       expect(totp.remaining).toBeLessThanOrEqual(30);
 
-      const noApiResponse = await fetch(`${base}/api/accounts/${outlookAccount.id}/fetch-code`, { method: 'POST' });
+      const noApiResponse = await fetch(`${base}/api/accounts/${outlookAccount.id}/fetch-code`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
       expect(noApiResponse.status).toBe(400);
 
-      const codeResponse = await fetch(`${base}/api/accounts/${apiAccount.id}/fetch-code`, { method: 'POST' });
+      const codeResponse = await fetch(`${base}/api/accounts/${apiAccount.id}/fetch-code`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
       expect(codeResponse.status).toBe(200);
       expect(await readJson<FetchCodeBody>(codeResponse)).toMatchObject({
         success: true,
@@ -172,7 +172,7 @@ describe('HTTP API 集成流程', () => {
       const filtered = await fetch(`${base}/api/accounts?q=manual-fake&status=limited`);
       expect((await readJson<AccountListBody>(filtered)).accounts).toHaveLength(1);
 
-      const deleteResponse = await fetch(`${base}/api/accounts/${account.id}`, { method: 'DELETE' });
+      const deleteResponse = await fetch(`${base}/api/accounts/${account.id}`, { method: 'DELETE', headers: { 'content-type': 'application/json' } });
       expect(deleteResponse.status).toBe(200);
       expect((await fetch(`${base}/api/accounts`)).status).toBe(200);
     } finally {
