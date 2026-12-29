@@ -1,6 +1,6 @@
 {
   ".github/workflows/ci.yml": 34, ".gitignore": 10,
-  "README.md": 150, "desktop_app.py": 105,
+  "README.md": 152, "desktop_app.py": 105,
   "desktop_backend.py": 189, "desktop_config.py": 34,
   "desktop_logging.py": 44, "desktop_win.py": 186,
   "desktop_window.py": 97, "docs/architecture.md": 55,
@@ -17,11 +17,13 @@
   "scripts/gate-integrity.mjs": 200, "scripts/guard-limits.json": 46,
   "scripts/guard.mjs": 243, "scripts/install-shortcut.ps1": 36,
   "scripts/make_icon.py": 89,
-  "src/app.ts": 265, "src/db.ts": 250,
-  "src/db_history.ts": 60, "src/importer.ts": 112,
-  "src/index.ts": 5, "src/proxy.ts": 92,
+  "src/account_validation.ts": 50, "src/app.ts": 265,
+  "src/db.ts": 276, "src/importer.ts": 197,
+  "src/db_history.ts": 60, "src/proxy.ts": 97,
+  "src/index.ts": 5, "src/security.ts": 28,
   "src/totp.ts": 64, "start.bat": 19,
-  "tests/api.test.ts": 183, "tests/gate_integrity.test.ts": 87,
+  "tests/adversarial_regression.test.ts": 236, "tests/api.test.ts": 189,
+  "tests/gate_integrity.test.ts": 87,
   "tests/importer.test.ts": 80, "tests/proxy.test.ts": 88,
   "tests/totp.test.ts": 40, "tsconfig.json": 22
 }

@@ -85,7 +85,7 @@ export async function api(path, options = {}) {
   const response = await fetch(path, {
     ...options,
     headers: {
-      ...(options.body ? { 'content-type': 'application/json' } : {}),
+      ...((options.method || 'GET').toUpperCase() !== 'GET' && (options.method || 'GET').toUpperCase() !== 'HEAD' ? { 'content-type': 'application/json' } : {}),
       ...(options.headers || {}),
     },
   });

@@ -2,11 +2,12 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { Database } from 'bun:sqlite';
 import type { SQLQueryBindings } from 'bun:sqlite';
-import { inferType, parseImportText } from './importer.ts';
-import type { AccountType } from './importer.ts';
+import { ACCOUNT_STATUSES, ACCOUNT_TYPES, BusinessError } from './account_validation.ts';
+import { encodeImportField, inferType, parseImportText } from './importer.ts';
+import type { AccountType } from './account_validation.ts';
 
-export const ACCOUNT_TYPES: readonly AccountType[] = ['icloud', 'outlook', 'other'];
-export const ACCOUNT_STATUSES = ['normal', 'pending', 'limited', 'disabled'] as const;
+export { ACCOUNT_STATUSES, ACCOUNT_TYPES, BusinessError };
+export type { AccountType };
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 
 export interface AccountRow {
@@ -111,8 +112,10 @@ export function listAccounts(db: Database, filters: AccountFilters = {}): Accoun
   const where: string[] = [];
   const params: SQLQueryBindings[] = [];
   if (filters.q) {
-    where.push('(email LIKE ? OR notes LIKE ?)');
-    const q = `%${filters.q}%`;
+    where.push('(email LIKE ? ESCAPE char(92) OR notes LIKE ? ESCAPE char(92))');
+    const likeEscape = String.fromCharCode(92);
+    const escaped = Array.from(filters.q, (char) => ([likeEscape, '%', '_'].includes(char) ? `${likeEscape}${char}` : char)).join('');
+    const q = `%${escaped}%`;
     params.push(q, q);
   }
   if (filters.status && (ACCOUNT_STATUSES as readonly string[]).includes(filters.status)) {
@@ -141,24 +144,40 @@ export function getAccountByEmail(db: Database, email: string): Account | null {
   return decorateAccount(db.query<AccountRow, SQLQueryBindings[]>('SELECT * FROM accounts WHERE email = ? COLLATE NOCASE').get(email));
 }
 
+function isUniqueConstraint(error: unknown): boolean {
+  return error instanceof Error && error.message.includes('UNIQUE constraint failed');
+}
+
+function assertEmailAvailable(db: Database, email: string, exceptId = 0): void {
+  const existing = getAccountByEmail(db, email);
+  if (existing && existing.id !== exceptId) throw new BusinessError('该邮箱已存在');
+}
+
 export function createAccount(db: Database, data: AccountCreateInput): Account {
   const now = nowIso();
   const email = String(data.email).trim().toLowerCase();
-  const result = db.prepare<unknown, SQLQueryBindings[]>(`
-    INSERT INTO accounts (email, password, totp_secret, api_url, type, status, notes, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    email,
-    data.password,
-    data.totpSecret || '',
-    data.apiUrl || '',
-    data.type || inferType(email),
-    data.status || 'normal',
-    data.notes || '',
-    now,
-    now,
-  );
-  return requireAccount(getAccount(db, Number(result.lastInsertRowid)));
+  assertEmailAvailable(db, email);
+  let lastInsertRowid: number | bigint;
+  try {
+    lastInsertRowid = db.prepare<unknown, SQLQueryBindings[]>(`
+      INSERT INTO accounts (email, password, totp_secret, api_url, type, status, notes, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      email,
+      data.password,
+      data.totpSecret || '',
+      data.apiUrl || '',
+      data.type || inferType(email),
+      data.status || 'normal',
+      data.notes || '',
+      now,
+      now,
+    ).lastInsertRowid;
+  } catch (error) {
+    if (isUniqueConstraint(error)) throw new BusinessError('该邮箱已存在');
+    throw error;
+  }
+  return requireAccount(getAccount(db, Number(lastInsertRowid)));
 }
 
 const UPDATE_KEYS = {
@@ -185,9 +204,16 @@ export function updateAccount(db: Database, id: number, data: AccountPatch): Acc
   }
   if (!assignments.length) return getAccount(db, id);
 
+  if (Object.prototype.hasOwnProperty.call(data, 'email')) assertEmailAvailable(db, String(data.email).trim().toLowerCase(), id);
+
   assignments.push('updated_at = ?');
   params.push(nowIso(), Number(id));
-  db.prepare<unknown, SQLQueryBindings[]>(`UPDATE accounts SET ${assignments.join(', ')} WHERE id = ?`).run(...params);
+  try {
+    db.prepare<unknown, SQLQueryBindings[]>(`UPDATE accounts SET ${assignments.join(', ')} WHERE id = ?`).run(...params);
+  } catch (error) {
+    if (isUniqueConstraint(error)) throw new BusinessError('该邮箱已存在');
+    throw error;
+  }
   return getAccount(db, id);
 }
 
@@ -234,7 +260,7 @@ export function importAccounts(db: Database, text: string): ImportSummary {
 
 export function exportAccounts(db: Database): string {
   return listAccounts(db)
-    .map((account) => [account.email, account.password, account.totp_secret, account.api_url].join('----'))
+    .map((account) => [account.email, account.password, account.totp_secret, account.api_url].map((field) => encodeImportField(field)).join('----'))
     .join('\n');
 }
 
