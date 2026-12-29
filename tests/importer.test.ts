@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { createAccount, importAccounts, openDatabase } from '../src/db.js';
-import { inferType, parseImportText } from '../src/importer.js';
+import { createAccount, importAccounts, openDatabase } from '../src/db.ts';
+import type { AccountRow } from '../src/db.ts';
+import { inferType, parseImportText } from '../src/importer.ts';
 
 describe('导入解析', () => {
   test('解析四段、两段、空行和首尾空白', () => {
@@ -25,16 +26,16 @@ beta@outlook.com----pass-b
     const parsed = parseImportText('csv@example.com,"pass,with,comma",JBSWY3DPEHPK3PXP,http://127.0.0.1/csv\n tab@example.com\tpass-tab\tJBSWY3DPEHPK3PXP\thttp://127.0.0.1/tab');
     expect(parsed.skipped).toHaveLength(0);
     expect(parsed.entries).toHaveLength(2);
-    expect(parsed.entries[0].password).toBe('pass,with,comma');
-    expect(parsed.entries[1].email).toBe('tab@example.com');
+    expect(parsed.entries[0]!.password).toBe('pass,with,comma');
+    expect(parsed.entries[1]!.email).toBe('tab@example.com');
   });
 
   test('批内按邮箱去重，保留首次出现行', () => {
     const parsed = parseImportText('same@example.com----first\nsame@example.com----second');
     expect(parsed.entries).toHaveLength(1);
-    expect(parsed.entries[0].password).toBe('first');
+    expect(parsed.entries[0]!.password).toBe('first');
     expect(parsed.skipped).toHaveLength(1);
-    expect(parsed.skipped[0].reason).toContain('重复');
+    expect(parsed.skipped[0]!.reason).toContain('重复');
   });
 
   test('无效邮箱、缺密码和字段数异常会跳过', () => {
@@ -68,7 +69,7 @@ describe('导入入库', () => {
     const second = importAccounts(db, 'one@icloud.com----new--------');
     expect(second).toMatchObject({ added: 0, updated: 1, skipped: 0 });
 
-    const row = db.query('SELECT * FROM accounts WHERE email = ?').get('one@icloud.com');
+    const row = db.query<AccountRow, [string]>('SELECT * FROM accounts WHERE email = ?').get('one@icloud.com')!;
     expect(row.password).toBe('new');
     expect(row.totp_secret).toBe('');
     expect(row.api_url).toBe('');

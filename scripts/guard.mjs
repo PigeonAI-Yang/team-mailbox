@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIMITS_FILE = 'scripts/guard-limits.json';
 const BACKSLASH = String.fromCharCode(92);
-const MANAGED_EXTENSIONS = new Set(['.js', '.mjs', '.css', '.html', '.py', '.ps1', '.md', '.json', '.bat', '.yml', '.yaml']);
+const MANAGED_EXTENSIONS = new Set(['.js', '.ts', '.mjs', '.css', '.html', '.py', '.ps1', '.md', '.json', '.bat', '.yml', '.yaml']);
 const EXTRA_MANAGED_FILES = new Set(['.gitignore']);
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
 
@@ -158,11 +158,11 @@ function ruleLoopbackOnly() {
     });
     return found;
   });
-  const app = readText('src/app.js');
+  const app = readText('src/app.ts');
   const start = app.indexOf('export function startServer');
   const signature = start >= 0 ? app.slice(start, start + 500) : '';
-  if (!/port\s*=\s*8788/.test(signature)) details.push('src/app.js:233 startServer 默认 port 必须保持 8788');
-  if (!/hostname\s*=\s*['"]127\.0\.0\.1['"]/.test(signature)) details.push('src/app.js:233 startServer 默认 hostname 必须保持 127.0.0.1');
+  if (!/port\s*=\s*8788/.test(signature)) details.push('src/app.ts:260 startServer 默认 port 必须保持 8788');
+  if (!/hostname\s*=\s*['"]127\.0\.0\.1['"]/.test(signature)) details.push('src/app.ts:260 startServer 默认 hostname 必须保持 127.0.0.1');
   const desktop = readText('desktop_app.py');
   if (!/^HOST\s*=\s*["']127\.0\.0\.1["']/m.test(desktop)) details.push('desktop_app.py:33 HOST 必须保持 "127.0.0.1"');
   if (!/^PORT\s*=\s*8788$/m.test(desktop)) details.push('desktop_app.py:34 PORT 必须保持 8788');

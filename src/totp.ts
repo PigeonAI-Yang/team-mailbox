@@ -2,7 +2,14 @@ import { createHmac } from 'node:crypto';
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
-export function base32Decode(input) {
+export interface TotpNow {
+  code: string;
+  remaining: number;
+  period: number;
+  timestamp: number;
+}
+
+export function base32Decode(input: string): Buffer {
   const clean = String(input || '').replace(/[\s-]/g, '').toUpperCase();
   if (!clean || !/^[A-Z2-7]+={0,6}$/.test(clean)) {
     throw new Error('TOTP 密钥不是有效的 Base32 字符串');
@@ -10,7 +17,7 @@ export function base32Decode(input) {
 
   let bits = 0;
   let value = 0;
-  const output = [];
+  const output: number[] = [];
 
   for (const char of clean.replace(/=+$/, '')) {
     const index = BASE32_ALPHABET.indexOf(char);
@@ -27,7 +34,7 @@ export function base32Decode(input) {
   return Buffer.from(output);
 }
 
-export function generateTotp(secret, timeSeconds = Math.floor(Date.now() / 1000), digits = 6, period = 30) {
+export function generateTotp(secret: string, timeSeconds = Math.floor(Date.now() / 1000), digits = 6, period = 30): string {
   const key = base32Decode(secret);
   const counter = Math.floor(Number(timeSeconds) / period);
   if (!Number.isFinite(counter) || counter < 0) throw new Error('时间无效');
@@ -35,18 +42,18 @@ export function generateTotp(secret, timeSeconds = Math.floor(Date.now() / 1000)
   const counterBuffer = Buffer.alloc(8);
   counterBuffer.writeBigUInt64BE(BigInt(counter));
   const digest = createHmac('sha1', key).update(counterBuffer).digest();
-  const offset = digest[digest.length - 1] & 0x0f;
+  const offset = digest[digest.length - 1]! & 0x0f;
   const binary =
-    ((digest[offset] & 0x7f) << 24) |
-    ((digest[offset + 1] & 0xff) << 16) |
-    ((digest[offset + 2] & 0xff) << 8) |
-    (digest[offset + 3] & 0xff);
+    ((digest[offset]! & 0x7f) << 24) |
+    ((digest[offset + 1]! & 0xff) << 16) |
+    ((digest[offset + 2]! & 0xff) << 8) |
+    (digest[offset + 3]! & 0xff);
 
   const modulus = 10 ** digits;
   return String(binary % modulus).padStart(digits, '0');
 }
 
-export function getTotpNow(secret, digits = 6, period = 30, nowMs = Date.now()) {
+export function getTotpNow(secret: string, digits = 6, period = 30, nowMs = Date.now()): TotpNow {
   const timeSeconds = Math.floor(nowMs / 1000);
   return {
     code: generateTotp(secret, timeSeconds, digits, period),

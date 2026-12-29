@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { createAccount, listCodeHistory, openDatabase } from '../src/db.js';
-import { fetchCodeForAccount } from '../src/proxy.js';
+import { createAccount, listCodeHistory, openDatabase } from '../src/db.ts';
+import { fetchCodeForAccount } from '../src/proxy.ts';
 
 let hits = 0;
 const mockServer = Bun.serve({
@@ -50,8 +50,8 @@ describe('接码 API 本地代理', () => {
 
     const history = listCodeHistory(db, account.id);
     expect(history).toHaveLength(1);
-    expect(history[0].code).toBe('246810');
-    expect(history[0].success).toBe(1);
+    expect(history[0]!.code).toBe('246810');
+    expect(history[0]!.success).toBe(1);
     db.close();
   });
 
@@ -68,7 +68,7 @@ describe('接码 API 本地代理', () => {
     expect(result.message).toBe('mock empty');
     const history = listCodeHistory(db, account.id);
     expect(history).toHaveLength(1);
-    expect(history[0].success).toBe(0);
+    expect(history[0]!.success).toBe(0);
     db.close();
   });
 

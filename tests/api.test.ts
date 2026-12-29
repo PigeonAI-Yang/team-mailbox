@@ -1,6 +1,57 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { createApp } from '../src/app.js';
-import { openDatabase } from '../src/db.js';
+import type { Database } from 'bun:sqlite';
+import { createApp } from '../src/app.ts';
+import { openDatabase } from '../src/db.ts';
+
+interface AccountSummary {
+  id: number;
+  email: string;
+  type: string;
+  status: string;
+  hasApi: boolean;
+}
+
+interface ImportBody {
+  added: number;
+  updated: number;
+  skipped: number;
+}
+
+interface AccountListBody {
+  accounts: AccountSummary[];
+}
+
+interface TotpBody {
+  code: string;
+  remaining: number;
+}
+
+interface FetchCodeBody {
+  success: boolean;
+  code: string;
+  type: string;
+  loginUrl: string;
+  message: string;
+}
+
+interface AccountDetailBody {
+  history: Array<{ code: string }>;
+}
+
+interface AccountBody {
+  account: AccountSummary;
+}
+
+interface TestAppContext {
+  db: Database;
+  server: Bun.Server<undefined>;
+  base: string;
+}
+
+async function readJson<T>(response: Response): Promise<T> {
+  const body: unknown = await response.json();
+  return body as T;
+}
 
 const mockSmsServer = Bun.serve({
   hostname: '127.0.0.1',
@@ -21,7 +72,7 @@ afterAll(() => {
   mockSmsServer.stop(true);
 });
 
-function startTestApp() {
+function startTestApp(): TestAppContext {
   const db = openDatabase(':memory:');
   const app = createApp({ db });
   const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: app.fetch });
@@ -46,13 +97,13 @@ describe('HTTP API 集成流程', () => {
         body: JSON.stringify({ text: importText }),
       });
       expect(importResponse.status).toBe(200);
-      expect(await importResponse.json()).toMatchObject({ added: 2, updated: 0, skipped: 0 });
+      expect(await readJson<ImportBody>(importResponse)).toMatchObject({ added: 2, updated: 0, skipped: 0 });
 
       const listResponse = await fetch(`${base}/api/accounts`);
-      const list = await listResponse.json();
+      const list = await readJson<AccountListBody>(listResponse);
       expect(list.accounts).toHaveLength(2);
-      const apiAccount = list.accounts.find((item) => item.email === 'api-fake@icloud.com');
-      const outlookAccount = list.accounts.find((item) => item.email === 'outlook-fake@outlook.com');
+      const apiAccount = list.accounts.find((item) => item.email === 'api-fake@icloud.com')!;
+      const outlookAccount = list.accounts.find((item) => item.email === 'outlook-fake@outlook.com')!;
       expect(apiAccount.type).toBe('icloud');
       expect(outlookAccount.type).toBe('outlook');
       expect(apiAccount.hasApi).toBe(true);
@@ -60,7 +111,7 @@ describe('HTTP API 集成流程', () => {
 
       const totpResponse = await fetch(`${base}/api/accounts/${apiAccount.id}/totp`);
       expect(totpResponse.status).toBe(200);
-      const totp = await totpResponse.json();
+      const totp = await readJson<TotpBody>(totpResponse);
       expect(totp.code).toMatch(/^\d{6}$/);
       expect(totp.remaining).toBeGreaterThan(0);
       expect(totp.remaining).toBeLessThanOrEqual(30);
@@ -70,7 +121,7 @@ describe('HTTP API 集成流程', () => {
 
       const codeResponse = await fetch(`${base}/api/accounts/${apiAccount.id}/fetch-code`, { method: 'POST' });
       expect(codeResponse.status).toBe(200);
-      expect(await codeResponse.json()).toMatchObject({
+      expect(await readJson<FetchCodeBody>(codeResponse)).toMatchObject({
         success: true,
         code: '135790',
         type: 'verify',
@@ -79,9 +130,9 @@ describe('HTTP API 集成流程', () => {
       });
 
       const detailResponse = await fetch(`${base}/api/accounts/${apiAccount.id}`);
-      const detail = await detailResponse.json();
+      const detail = await readJson<AccountDetailBody>(detailResponse);
       expect(detail.history).toHaveLength(1);
-      expect(detail.history[0].code).toBe('135790');
+      expect(detail.history[0]!.code).toBe('135790');
 
       const exportResponse = await fetch(`${base}/api/export`);
       const exported = await exportResponse.text();
@@ -108,7 +159,7 @@ describe('HTTP API 集成流程', () => {
         }),
       });
       expect(createdResponse.status).toBe(201);
-      const { account } = await createdResponse.json();
+      const { account } = await readJson<AccountBody>(createdResponse);
 
       const updatedResponse = await fetch(`${base}/api/accounts/${account.id}`, {
         method: 'PUT',
@@ -116,10 +167,10 @@ describe('HTTP API 集成流程', () => {
         body: JSON.stringify({ status: 'limited', type: 'other', notes: '改后的备注' }),
       });
       expect(updatedResponse.status).toBe(200);
-      expect((await updatedResponse.json()).account.status).toBe('limited');
+      expect((await readJson<AccountBody>(updatedResponse)).account.status).toBe('limited');
 
       const filtered = await fetch(`${base}/api/accounts?q=manual-fake&status=limited`);
-      expect((await filtered.json()).accounts).toHaveLength(1);
+      expect((await readJson<AccountListBody>(filtered)).accounts).toHaveLength(1);
 
       const deleteResponse = await fetch(`${base}/api/accounts/${account.id}`, { method: 'DELETE' });
       expect(deleteResponse.status).toBe(200);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { base32Decode, generateTotp, getTotpNow } from '../src/totp.js';
+import { base32Decode, generateTotp, getTotpNow } from '../src/totp.ts';
 
 const RFC_SECRET_ASCII = '12345678901234567890';
 const RFC_SECRET_BASE32 = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
@@ -10,7 +10,7 @@ describe('TOTP RFC 6238', () => {
   });
 
   test('RFC 6238 SHA-1 标准测试向量（8 位）', () => {
-    const vectors = [
+    const vectors: Array<[number, string]> = [
       [59, '94287082'],
       [1111111109, '07081804'],
       [1111111111, '14050471'],
