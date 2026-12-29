@@ -50,13 +50,13 @@ bun install
 bun run verify
 ```
 
-当前 `verify` 先执行 `bun test`，再执行 `bun run typecheck`（`tsc --noEmit`），最后执行 `bun scripts/guard.mjs`。项目暂未引入 ESLint 门禁。
+当前 `verify` 先执行 `bun test`，再执行 `bun run typecheck`（TypeScript 7 `tsc --noEmit`）、`bun run lint`（ESLint），最后执行 `bun scripts/guard.mjs`。
 
 测试只使用假邮箱、假密码、假 TOTP 密钥和本机 mock 接码 API；不要把真实账号或真实凭据写进仓库、测试、截图或提交记录。
 
 ## 开发与门禁
 
-- 提交前运行 `bun run verify`；只跑类型检查可用 `bun run typecheck`，只跑仓库护栏可用 `bun run guard`。
+- 提交前运行 `bun run verify`；只跑类型检查可用 `bun run typecheck`，只跑 ESLint 可用 `bun run lint`，只跑仓库护栏可用 `bun run guard`。
 - CI 的 `verify` 检查必须在 PR 中通过后才允许合并。
 - 变更流程：分支 → PR → `verify` 绿 → squash merge；`main` 使用线性历史，禁止强推和删除。
 - 护栏覆盖行数上限、禁跳过/禁静默、前端外链、本机绑定、脱敏和真实数据不入库。

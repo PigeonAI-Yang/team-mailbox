@@ -6,12 +6,18 @@
   "description": "本机团队邮箱账号管理工具",
   "scripts": {
     "start": "bun run src/index.ts",
-    "verify": "bun test && bun run typecheck && bun scripts/guard.mjs",
+    "verify": "bun test && bun run typecheck && bun run lint && bun scripts/guard.mjs",
     "guard": "bun scripts/guard.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun ./node_modules/@typescript/native/bin/tsc --noEmit",
+    "lint": "eslint ."
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@types/bun": "1.5.0",
-    "typescript": "7.1.2"
+    "@typescript/native": "npm:typescript@7.1.2",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.79.0"
   }
 }

@@ -40,7 +40,8 @@ public/ SPA 或 pywebview 桌面窗口
 
 ## 门禁清单
 
-- 本地：`bun run verify` = `bun test` + `bun run typecheck`（`tsc --noEmit`）+ `bun scripts/guard.mjs`。
+- 本地：`bun run verify` = `bun test` + `bun run typecheck`（TypeScript 7 `tsc --noEmit`）+ `bun run lint`（ESLint flat config）+ `bun scripts/guard.mjs`。
+- lint：`eslint.config.mjs` 覆盖 `src/**/*.ts`、`tests/**/*.ts`、`public/app.js` 浏览器脚本和 `scripts/**/*.mjs`；`typescript-eslint` 使用 TypeScript 6 API 包，类型检查仍由 TypeScript 7 sidecar 执行。
 - 护栏：`bun run guard` 单独执行 `scripts/guard.mjs`。
 - CI：GitHub Actions 的 `verify` job 必须在 push 到 `main` 和 PR 中通过。
 - `main` 分支保护：必需 check 为 `verify`，strict 更新、enforce admins、线性历史、禁止强推、禁止删除、要求解决会话。
