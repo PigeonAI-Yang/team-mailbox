@@ -6,6 +6,7 @@
   "description": "本机团队邮箱账号管理工具",
   "scripts": {
     "start": "bun run src/index.js",
-    "verify": "bun test"
+    "verify": "bun test && bun scripts/guard.mjs",
+    "guard": "bun scripts/guard.mjs"
   }
 }

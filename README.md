@@ -9,7 +9,7 @@
 - 数据保存在本机 `data/team-mailbox.sqlite`
 - 页面不引用外部 CDN、第三方统计或远程脚本
 - 除账号自己配置的接码 API 链接外，不会向其他外部地址发送账号凭据
-- 本项目只初始化本地 git 仓库；不要添加 GitHub 远端，也不要推送
+- 仓库公开，但真实数据、日志、凭据、个人标识和本机绝对路径不得入库
 
 ## 桌面应用
 
@@ -50,9 +50,16 @@ bun install
 bun run verify
 ```
 
-当前 `verify` 执行 `bun test`。项目没有引入 TypeScript 编译或 ESLint 配置，因此没有额外的 `tsc` / `eslint` 门禁。
+当前 `verify` 先执行 `bun test`，再执行 `bun scripts/guard.mjs`。项目没有引入 TypeScript 编译或 ESLint 配置，因此没有额外的 `tsc` / `eslint` 门禁。
 
 测试只使用假邮箱、假密码、假 TOTP 密钥和本机 mock 接码 API；不要把真实账号或真实凭据写进仓库、测试、截图或提交记录。
+
+## 开发与门禁
+
+- 提交前运行 `bun run verify`；只跑仓库护栏可用 `bun run guard`。
+- CI 的 `verify` 检查必须在 PR 中通过后才允许合并。
+- 变更流程：分支 → PR → `verify` 绿 → squash merge；`main` 使用线性历史，禁止强推和删除。
+- 护栏覆盖行数上限、禁跳过/禁静默、前端外链、本机绑定、脱敏和真实数据不入库。
 
 ## 导入格式
 
@@ -108,10 +115,10 @@ outlook-fake@outlook.com----fake-outlook-pass
 
 ## 当前 v1 明确不做
 
-- 不注册 GitHub 远端、不推送
+- 不做云端同步、多机共享或远程账号托管
 - 不做 Outlook IMAP / OAuth 收件；等老板确认凭据形态后再加
 - 不向真实外部接码服务发测试请求；测试使用本机 mock server
-- 不接入外部 CDN、第三方统计或云端同步
+- 不接入外部 CDN 或第三方统计
 
 ## 文件结构
 
