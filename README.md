@@ -29,7 +29,7 @@
 要求：Windows 本机已安装 Bun。
 
 ```bat
-cd /d J:\dev\team-mailbox
+cd team-mailbox
 bun install
 bun run start
 ```
@@ -45,7 +45,7 @@ http://127.0.0.1:8788
 ## 验证
 
 ```bat
-cd /d J:\dev\team-mailbox
+cd team-mailbox
 bun install
 bun run verify
 ```
