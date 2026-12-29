@@ -8,7 +8,6 @@ import type { AccountType } from './importer.ts';
 export const ACCOUNT_TYPES: readonly AccountType[] = ['icloud', 'outlook', 'other'];
 export const ACCOUNT_STATUSES = ['normal', 'pending', 'limited', 'disabled'] as const;
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
-export const HISTORY_LIMIT = 20;
 
 export interface AccountRow {
   id: number;
@@ -52,25 +51,6 @@ export interface ImportSummary {
   skipped: number;
   skippedRows: Array<{ lineNumber: number; line: string; reason: string }>;
   parsed: number;
-}
-
-export interface CodeHistoryInput {
-  success: boolean;
-  code?: string;
-  loginUrl?: string;
-  type?: string;
-  message?: string;
-}
-
-export interface CodeHistoryRow {
-  id: number;
-  account_id: number;
-  success: number;
-  code: string;
-  login_url: string;
-  type: string;
-  message: string;
-  created_at: string;
 }
 
 export function openDatabase(dbPath: string): Database {
@@ -258,40 +238,6 @@ export function exportAccounts(db: Database): string {
     .join('\n');
 }
 
-export function addCodeHistory(db: Database, accountId: number, result: CodeHistoryInput): void {
-  const now = nowIso();
-  db.prepare<unknown, SQLQueryBindings[]>(`
-    INSERT INTO code_history (account_id, success, code, login_url, type, message, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    Number(accountId),
-    result.success ? 1 : 0,
-    result.code || '',
-    result.loginUrl || '',
-    result.type || '',
-    result.message || '',
-    now,
-  );
-
-  db.prepare<unknown, SQLQueryBindings[]>(`
-    DELETE FROM code_history
-    WHERE account_id = ?
-      AND id NOT IN (
-        SELECT id FROM code_history WHERE account_id = ? ORDER BY id DESC LIMIT ?
-      )
-  `).run(Number(accountId), Number(accountId), HISTORY_LIMIT);
-}
-
-export function listCodeHistory(db: Database, accountId: number, limit = HISTORY_LIMIT): CodeHistoryRow[] {
-  return db.query<CodeHistoryRow, SQLQueryBindings[]>(`
-    SELECT id, account_id, success, code, login_url, type, message, created_at
-    FROM code_history
-    WHERE account_id = ?
-    ORDER BY id DESC
-    LIMIT ?
-  `).all(Number(accountId), Number(limit));
-}
-
 export function accountStats(db: Database): { total: number; byStatus: Partial<Record<AccountStatus, number>> } {
   const rows = db.query<{ status: AccountStatus; count: number }, SQLQueryBindings[]>('SELECT status, COUNT(*) AS count FROM accounts GROUP BY status').all();
   const totalRow = db.query<{ count: number }, SQLQueryBindings[]>('SELECT COUNT(*) AS count FROM accounts').get();
@@ -299,3 +245,6 @@ export function accountStats(db: Database): { total: number; byStatus: Partial<R
   for (const row of rows) byStatus[row.status] = row.count;
   return { total: totalRow?.count || 0, byStatus };
 }
+
+export { HISTORY_LIMIT, addCodeHistory, listCodeHistory } from './db_history.ts';
+export type { CodeHistoryInput, CodeHistoryRow } from './db_history.ts';

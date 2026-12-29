@@ -11,7 +11,6 @@ export default tseslint.config(
       'data/**',
       'logs/**',
       'public/index.html',
-      'public/styles.css',
       'bun.lock',
     ],
   },
@@ -33,10 +32,10 @@ export default tseslint.config(
     },
   },
   {
-    files: ['public/app.js'],
+    files: ['public/**/*.js'],
     extends: [js.configs.recommended],
     languageOptions: {
-      sourceType: 'script',
+      sourceType: 'module',
       globals: globals.browser,
     },
     rules: {
