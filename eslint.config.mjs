@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-const tsAndScriptFiles = ['src/**/*.ts', 'tests/**/*.ts', 'scripts/**/*.mjs'];
+const tsAndScriptFiles = ['src/**/*.ts', 'tests/**/*.ts', 'scripts/**/*.mjs', 'scripts/**/*.mts'];
 
 export default tseslint.config(
   {

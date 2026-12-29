@@ -3,16 +3,25 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LIMITS_PATH = 'scripts/guard-limits.json';
-const GUARDRAIL_FILES = new Set([
-  'scripts/guard.mjs',
-  'scripts/guard-limits.json',
-  'scripts/gate-integrity.mjs',
+export const LIMITS_PATH = 'scripts/guard-limits.json';
+export const GUARDRAIL_FILES = new Set([
+  '.gitignore',
+  'bun.lock',
   'eslint.config.mjs',
-  'tsconfig.json',
   'package.json',
+  'scripts/_desktop_smoke_lib.py',
+  'scripts/desktop_smoke.py',
+  'scripts/gate-integrity.d.mts',
+  'scripts/gate-integrity.mjs',
+  'scripts/guard-limits.json',
+  'scripts/guard.mjs',
+  'scripts/install-shortcut.ps1',
+  'scripts/make_icon.py',
+  'start.bat',
+  'tests/gate_integrity.test.ts',
+  'tsconfig.json',
 ]);
-const DECLARATION = /^Guardrail-Change:[ \t]*\S+/m;
+export const DECLARATION = /^Guardrail-Change:[ \t]*\S+/m;
 
 function env(name) {
   const value = process.env[name];
@@ -59,28 +68,22 @@ function validLimitMap(value) {
     && Object.values(value).every((limit) => Number.isInteger(limit) && limit > 0);
 }
 
-function ruleLimitsRatchet({ base, head }) {
-  const baseResult = jsonAt(base, LIMITS_PATH);
-  const headResult = jsonAt(head, LIMITS_PATH);
-  const details = [];
-  if (baseResult.missing) details.push(`base 缺少 ${LIMITS_PATH}`);
-  if (headResult.missing) details.push(`head 缺少 ${LIMITS_PATH}`);
-  if (details.length) return details;
-  if (!validLimitMap(baseResult.value)) details.push(`base 的 ${LIMITS_PATH} 不是“路径: 正整数”对象`);
-  if (!validLimitMap(headResult.value)) details.push(`head 的 ${LIMITS_PATH} 不是“路径: 正整数”对象`);
-  if (details.length) return details;
+export function hasGuardrailDeclaration(text) {
+  return DECLARATION.test(text || '');
+}
 
-  const baseLimits = baseResult.value;
-  const headLimits = headResult.value;
+export function compareLimitMaps({ baseLimits, headLimits, fileExistsAtHead, declared }) {
+  const details = [];
+  const notes = [];
   for (const rel of Object.keys(baseLimits).sort()) {
     if (!(rel in headLimits)) {
-      if (gitOk(['cat-file', '-e', `${head}:${rel}`])) {
-        details.push(`${rel} 的上限条目被删除，但文件仍存在`);
-      }
+      if (fileExistsAtHead(rel)) details.push(`${rel} 的上限条目被删除，但文件仍存在`);
       continue;
     }
     if (headLimits[rel] > baseLimits[rel]) {
-      details.push(`${rel} 行数上限从 ${baseLimits[rel]} 提高到 ${headLimits[rel]}（只降不升）`);
+      const message = `${rel} 行数上限从 ${baseLimits[rel]} 提高到 ${headLimits[rel]}`;
+      if (declared) notes.push(`${message}（已声明上调）`);
+      else details.push(`${message}；上调必须声明 Guardrail-Change: <非空理由>`);
     }
   }
   for (const rel of Object.keys(headLimits).sort()) {
@@ -88,64 +91,110 @@ function ruleLimitsRatchet({ base, head }) {
       details.push(`${rel} 新增上限 ${headLimits[rel]} 超过源码文件绝对上限 300 行`);
     }
   }
-  return details;
+  return { details, notes };
+}
+
+function declarationText(context) {
+  const prBody = env('PR_BODY') || '';
+  const rangeMessages = git(['log', '--format=%B', `${context.base}..${context.head}`], true) || '';
+  const headMessage = git(['log', '-1', '--format=%B', context.head], true) || '';
+  return `${prBody}\n${rangeMessages}\n${headMessage}`;
+}
+
+function guardrailDeclared(context) {
+  return hasGuardrailDeclaration(declarationText(context));
+}
+
+function ruleLimitsRatchet({ base, head }) {
+  const baseResult = jsonAt(base, LIMITS_PATH);
+  const headResult = jsonAt(head, LIMITS_PATH);
+  const details = [];
+  if (baseResult.missing) details.push(`base 缺少 ${LIMITS_PATH}`);
+  if (headResult.missing) details.push(`head 缺少 ${LIMITS_PATH}`);
+  if (details.length) return { details, notes: [] };
+  if (!validLimitMap(baseResult.value)) details.push(`base 的 ${LIMITS_PATH} 不是“路径: 正整数”对象`);
+  if (!validLimitMap(headResult.value)) details.push(`head 的 ${LIMITS_PATH} 不是“路径: 正整数”对象`);
+  if (details.length) return { details, notes: [] };
+
+  return compareLimitMaps({
+    baseLimits: baseResult.value,
+    headLimits: headResult.value,
+    fileExistsAtHead: (rel) => gitOk(['cat-file', '-e', `${head}:${rel}`]),
+    declared: guardrailDeclared({ base, head }),
+  });
 }
 
 function changedFiles({ base, head }) {
   return git(['diff', '--name-only', base, head]).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 }
 
-function isGuardrailFile(rel) {
+export function isGuardrailFile(rel) {
   return GUARDRAIL_FILES.has(rel) || rel.startsWith('.github/workflows/');
 }
 
 function ruleGuardrailDeclaration(context) {
   const touched = changedFiles(context).filter(isGuardrailFile);
-  if (!touched.length) return [];
-  const prBody = env('PR_BODY') || '';
-  const prMode = env('GITHUB_EVENT_NAME') === 'pull_request' || env('PR_TITLE') !== null || env('PR_BODY') !== null;
-  const rangeMessages = git(['log', '--format=%B', `${context.base}..${context.head}`], true) || '';
-  const headMessage = git(['log', '-1', '--format=%B', context.head], true) || '';
-  const declared = DECLARATION.test(prBody) || DECLARATION.test(prMode ? rangeMessages : headMessage);
-  if (declared) return [];
-  return [`改了门禁文件但未声明 Guardrail-Change: <非空理由>：${touched.join(', ')}`];
+  if (!touched.length) return { details: [], notes: [] };
+  if (guardrailDeclared(context)) return { details: [], notes: [] };
+  return { details: [`改了门禁文件但未声明 Guardrail-Change: <非空理由>：${touched.join(', ')}`], notes: [] };
+}
+
+export function isFixTitle(title) {
+  return /^fix\b/i.test((title || '').trim());
+}
+
+export function regressionEvidence(diff) {
+  const added = diff.split(/\r?\n/).filter((line) => line.startsWith('+') && !line.startsWith('+++'));
+  const testDeclarations = added.filter((line) => /^\+\s*(?:test|it)(?:\.[A-Za-z]+)*\s*\(/.test(line)).length;
+  const assertions = added.filter((line) => /^\+\s*(?:expect\s*\(|assert(?:\.[A-Za-z]+)?\s*\()/.test(line)).length;
+  return { testDeclarations, assertions, pass: testDeclarations > 0 && assertions > 0 };
 }
 
 function ruleFixRegression(context) {
   const title = env('PR_TITLE');
-  if (!title || !/^fix(\(.+\))?:/i.test(title)) return [];
+  if (!title || !isFixTitle(title)) return { details: [], notes: [] };
   const diff = git(['diff', '--unified=0', context.base, context.head, '--', 'tests/']);
-  const hasAddedTestLine = diff.split(/\r?\n/).some((line) => line.startsWith('+') && !line.startsWith('+++'));
-  return hasAddedTestLine ? [] : ['fix PR 必须带回归测试：tests/** 没有新增行'];
+  const evidence = regressionEvidence(diff);
+  if (evidence.pass) return { details: [], notes: [] };
+  // 启发式：同时要求新增测试声明与新增断言行；它不能证明二者属于同一用例，但能挡住只加一行 dummy 断言的假象。
+  return {
+    details: [`fix PR 必须带回归测试：tests/** 需新增至少一条 test/it 声明和一条 expect/assert 断言（当前 ${evidence.testDeclarations}/${evidence.assertions}）`],
+    notes: [],
+  };
 }
 
-let context;
-try {
-  context = revisions();
-} catch (error) {
-  console.log(`[FAIL] 门禁上下文: ${error.message}`);
-  process.exit(1);
-}
-
-const rules = [
-  ['规则 A（limits 只降不升）', ruleLimitsRatchet],
-  ['规则 B（门禁文件变更必须声明）', ruleGuardrailDeclaration],
-  ['规则 C（fix PR 必须带回归测试）', ruleFixRegression],
-];
-
-let failed = false;
-for (const [name, rule] of rules) {
-  let details;
+function main() {
+  let context;
   try {
-    details = rule(context);
+    context = revisions();
   } catch (error) {
-    details = [error.message];
+    console.log(`[FAIL] 门禁上下文: ${error.message}`);
+    process.exit(1);
   }
-  if (details.length === 0) {
-    console.log(`[PASS] ${name}`);
-  } else {
-    failed = true;
-    for (const detail of details) console.log(`[FAIL] ${name}: ${detail}`);
+
+  const rules = [
+    ['规则 A（limits 上调必须声明）', ruleLimitsRatchet],
+    ['规则 B（门禁文件变更必须声明）', ruleGuardrailDeclaration],
+    ['规则 C（fix PR 必须带回归测试）', ruleFixRegression],
+  ];
+
+  let failed = false;
+  for (const [name, rule] of rules) {
+    let outcome;
+    try {
+      outcome = rule(context);
+    } catch (error) {
+      outcome = { details: [error.message], notes: [] };
+    }
+    for (const note of outcome.notes) console.log(`[INFO] ${name}: ${note}`);
+    if (outcome.details.length === 0) {
+      console.log(`[PASS] ${name}`);
+    } else {
+      failed = true;
+      for (const detail of outcome.details) console.log(`[FAIL] ${name}: ${detail}`);
+    }
   }
+  process.exit(failed ? 1 : 0);
 }
-process.exit(failed ? 1 : 0);
+
+if (import.meta.main) main();

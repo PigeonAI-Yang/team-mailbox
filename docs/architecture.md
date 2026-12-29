@@ -41,12 +41,15 @@ public/ SPA 或 pywebview 桌面窗口
 ## 门禁清单
 
 - 本地：`bun run verify` = `bun test` + `bun run typecheck`（TypeScript 7 `tsc --noEmit`）+ `bun run lint`（ESLint flat config）+ `bun scripts/guard.mjs`。
-- lint：`eslint.config.mjs` 覆盖 `src/**/*.ts`、`tests/**/*.ts`、`public/**/*.js` 浏览器 ES module 和 `scripts/**/*.mjs`；`typescript-eslint` 使用 TypeScript 6 API 包，类型检查仍由 TypeScript 7 sidecar 执行。
-- 护栏：`bun run guard` 单独执行 `scripts/guard.mjs`；`bun run gate-integrity` 在 PR/push 上下文中检查行数棘轮、门禁变更声明和 fix 回归测试。
+- lint：`eslint.config.mjs` 覆盖 `src/**/*.ts`、`tests/**/*.ts`、`public/**/*.js` 浏览器 ES module、`scripts/**/*.mjs` 和 `scripts/**/*.mts`；`typescript-eslint` 使用 TypeScript 6 API 包，类型检查仍由 TypeScript 7 sidecar 执行。
+- 护栏：`bun run guard` 单独执行 `scripts/guard.mjs`；`bun run gate-integrity` 在 PR/push 上下文中检查行数棘轮（已有 key 上调必须声明 `Guardrail-Change:`）、门禁骨架变更声明和 fix 回归测试。
 - CI：GitHub Actions 的 `verify`、`gate-integrity`、`desktop-smoke` job 必须在 push 到 `main` 和 PR 中通过。
 - `main` 分支保护：必需 check 为 `verify`、`gate-integrity`、`desktop-smoke`，strict 更新、enforce admins、线性历史、禁止强推、禁止删除、要求解决会话。
 - 变更流程：分支 → PR → CI 绿 → squash merge；改门禁文件必须在 PR 正文或提交信息写明 `Guardrail-Change: <理由>`。
+- `gate-integrity` 规则 A：仍存在文件的 limits 条目不得删除；既有 key 上调必须有 `Guardrail-Change:` 声明，新增 key 不得超过 300 行。
+- `gate-integrity` 规则 B：`scripts/guard*`、`scripts/gate-integrity*`、桌面冒烟/安装/图标脚本、`start.bat`、`bun.lock`、`.gitignore`、构建配置和 `.github/workflows/**` 变更都必须声明。
+- `gate-integrity` 规则 C：大小写不敏感的 `^fix\b` 标题会触发回归测试要求；tests diff 必须同时新增 `test`/`it` 声明和 `expect`/`assert` 断言，这是启发式而非语义证明。
 
 ## guard 受管文本文件集合
 
-`guard` 对 git 跟踪的 `.js`、`.ts`、`.mjs`、`.css`、`.html`、`.py`、`.ps1`、`.md`、`.json`、`.bat`、`.yml`、`.yaml` 以及 `.gitignore` 做行数登记。新增这些类型的文件必须同时加入 `scripts/guard-limits.json`；未登记会失败，不能用新增文件绕过行数棘轮。
+`guard` 默认把 git 跟踪的文本文件都纳入行数登记，不再按扩展名白名单放行；新增 `.tsx`、`.mts`、`.cts`、`.jsx`、`.cjs`、`.txt` 或其他文本文件都必须同时加入 `scripts/guard-limits.json`，未登记会失败。明确豁免仅限于二进制/生成物扩展（如 `.ico`、图片、字体、压缩包）和生成的 `bun.lock`；`bun.lock` 仍受其他 guard 规则扫描，但不参加行数棘轮。门禁骨架包括 `scripts/guard.mjs`、`scripts/guard-limits.json`、`scripts/gate-integrity.mjs`、`scripts/gate-integrity.d.mts`、`tests/gate_integrity.test.ts`、桌面冒烟脚本、快捷方式/图标脚本、`start.bat`、`bun.lock`、`.gitignore`、ESLint/TypeScript/package 配置和 `.github/workflows/**`；修改这些文件必须声明 `Guardrail-Change:`。
