@@ -42,10 +42,10 @@ public/ SPA 或 pywebview 桌面窗口
 
 - 本地：`bun run verify` = `bun test` + `bun run typecheck`（TypeScript 7 `tsc --noEmit`）+ `bun run lint`（ESLint flat config）+ `bun scripts/guard.mjs`。
 - lint：`eslint.config.mjs` 覆盖 `src/**/*.ts`、`tests/**/*.ts`、`public/**/*.js` 浏览器 ES module 和 `scripts/**/*.mjs`；`typescript-eslint` 使用 TypeScript 6 API 包，类型检查仍由 TypeScript 7 sidecar 执行。
-- 护栏：`bun run guard` 单独执行 `scripts/guard.mjs`。
-- CI：GitHub Actions 的 `verify` job 必须在 push 到 `main` 和 PR 中通过。
-- `main` 分支保护：必需 check 为 `verify`，strict 更新、enforce admins、线性历史、禁止强推、禁止删除、要求解决会话。
-- 变更流程：分支 → PR → `verify` 绿 → squash merge。
+- 护栏：`bun run guard` 单独执行 `scripts/guard.mjs`；`bun run gate-integrity` 在 PR/push 上下文中检查行数棘轮、门禁变更声明和 fix 回归测试。
+- CI：GitHub Actions 的 `verify`、`gate-integrity`、`desktop-smoke` job 必须在 push 到 `main` 和 PR 中通过。
+- `main` 分支保护：必需 check 为 `verify`、`gate-integrity`、`desktop-smoke`，strict 更新、enforce admins、线性历史、禁止强推、禁止删除、要求解决会话。
+- 变更流程：分支 → PR → CI 绿 → squash merge；改门禁文件必须在 PR 正文或提交信息写明 `Guardrail-Change: <理由>`。
 
 ## guard 受管文本文件集合
 
