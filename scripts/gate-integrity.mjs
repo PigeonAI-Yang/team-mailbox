@@ -150,15 +150,113 @@ export function regressionEvidence(diff) {
   return { testDeclarations, assertions, pass: testDeclarations > 0 && assertions > 0 };
 }
 
+// 规则 C 的源码集合：src/**、public/js/**、scripts/**；排除 tests/**、文档 *.md、
+// scripts/guard-limits.json、bun.lock 与 data/**（后三类本就不在这些目录里，列出只为明确语义）。
+// 决定（fail-closed）：fix PR 若完全没有改动该集合内的源码文件，规则 C 直接 FAIL——
+// 纯文档/配置修正不属于“修复产品行为”，应改用 docs:/chore: 等标题，从标题层面就不触发规则 C。
+const SOURCE_DIRS = ['src/', 'public/js/', 'scripts/'];
+const SOURCE_EXCLUDES = new Set(['scripts/guard-limits.json']);
+
+export function isSourceFile(rel) {
+  if (rel.endsWith('.md') || SOURCE_EXCLUDES.has(rel)) return false;
+  return SOURCE_DIRS.some((dir) => rel.startsWith(dir));
+}
+
+export function extractImportSpecifiers(source) {
+  const specs = [];
+  const patterns = [
+    /(?:import|export)\s+(?:[\w*{},\s]+?\s+from\s+)?['"]([^'"]+)['"]/g,
+    /(?:import|require)\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+  ];
+  for (const pattern of patterns) {
+    for (const match of source.matchAll(pattern)) specs.push(match[1]);
+  }
+  return specs;
+}
+
+function normalizePosix(joined) {
+  const parts = [];
+  for (const segment of joined.split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') parts.pop();
+    else parts.push(segment);
+  }
+  return parts.join('/');
+}
+
+// 把测试文件里的相对导入说明符解析为仓库相对路径候选：允许省略扩展名，
+// 并做 .js/.mjs/.cjs → .ts/.tsx 的源码映射（Bun 风格 '../src/app.ts' 直接命中）。
+export function resolveImportCandidates(testFile, spec) {
+  if (!spec.startsWith('./') && !spec.startsWith('../')) return [];
+  const dir = testFile.split('/').slice(0, -1).join('/');
+  const base = normalizePosix(`${dir}/${spec}`);
+  const candidates = [base];
+  if (/\.(js|mjs|cjs)$/.test(base)) {
+    for (const ext of ['.ts', '.tsx']) candidates.push(base.replace(/\.(js|mjs|cjs)$/, ext));
+  } else if (!/\.[^/]+$/.test(base)) {
+    for (const ext of ['.ts', '.tsx', '.js', '.mjs', '.cjs']) candidates.push(base + ext);
+  }
+  return [...new Set(candidates)];
+}
+
+// 关联性判定：tests diff 里每个“新增 test/it 声明 + 新增断言”的文件，
+// 必须在 head 内容里 import/require 至少一个本 PR 改动的源码文件。
+export function relatedRegressionEvidence({ diff, changedSources, readFile }) {
+  const perFile = new Map();
+  let current = null;
+  for (const line of diff.split(/\r?\n/)) {
+    const fileMatch = line.match(/^\+\+\+ b\/(.+)$/);
+    if (fileMatch) {
+      current = fileMatch[1];
+      if (!perFile.has(current)) perFile.set(current, { declarations: 0, assertions: 0 });
+      continue;
+    }
+    if (!current || !line.startsWith('+') || line.startsWith('+++')) continue;
+    const entry = perFile.get(current);
+    if (/^\+\s*(?:test|it)(?:\.[A-Za-z]+)*\s*\(/.test(line)) entry.declarations += 1;
+    if (/^\+\s*(?:expect\s*\(|assert(?:\.[A-Za-z]+)?\s*\()/.test(line)) entry.assertions += 1;
+  }
+  const sourceSet = new Set(changedSources);
+  const testFiles = [];
+  const relatedFiles = [];
+  for (const [file, counts] of perFile) {
+    if (!counts.declarations || !counts.assertions) continue;
+    testFiles.push(file);
+    const content = readFile(file);
+    if (typeof content !== 'string') continue;
+    const hit = extractImportSpecifiers(content).some((spec) => (
+      resolveImportCandidates(file, spec).some((candidate) => sourceSet.has(candidate))
+    ));
+    if (hit) relatedFiles.push(file);
+  }
+  return { testFiles, relatedFiles, pass: relatedFiles.length > 0 };
+}
+
 function ruleFixRegression(context) {
   const title = env('PR_TITLE');
   if (!title || !isFixTitle(title)) return { details: [], notes: [] };
+  const sources = changedFiles(context).filter(isSourceFile);
+  if (!sources.length) {
+    return {
+      details: ['fix PR 未改动任何源码文件（src/**、public/js/**、scripts/**），无法建立回归关联；纯文档或配置修正请改用 docs:/chore: 标题'],
+      notes: [],
+    };
+  }
   const diff = git(['diff', '--unified=0', context.base, context.head, '--', 'tests/']);
-  const evidence = regressionEvidence(diff);
+  const evidence = relatedRegressionEvidence({
+    diff,
+    changedSources: sources,
+    readFile: (rel) => git(['show', `${context.head}:${rel}`], true),
+  });
   if (evidence.pass) return { details: [], notes: [] };
-  // 启发式：同时要求新增测试声明与新增断言行；它不能证明二者属于同一用例，但能挡住只加一行 dummy 断言的假象。
+  if (!evidence.testFiles.length) {
+    return {
+      details: ['fix PR 必须带回归测试：tests/** 需新增至少一条带 expect/assert 断言的 test/it 声明'],
+      notes: [],
+    };
+  }
   return {
-    details: [`fix PR 必须带回归测试：tests/** 需新增至少一条 test/it 声明和一条 expect/assert 断言（当前 ${evidence.testDeclarations}/${evidence.assertions}）`],
+    details: [`新增测试未导入任何本 PR 改动的源码文件（改动源码：${sources.join(', ')}；新增测试文件：${evidence.testFiles.join(', ')}）`],
     notes: [],
   };
 }
