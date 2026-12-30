@@ -25,5 +25,6 @@
   "tests/adversarial_regression.test.ts": 236, "tests/api.test.ts": 189,
   "tests/gate_integrity.test.ts": 174,
   "tests/importer.test.ts": 80, "tests/proxy.test.ts": 88,
-  "tests/totp.test.ts": 40, "tsconfig.json": 22
+  "tests/totp.test.ts": 40, "tsconfig.json": 22,
+  "AGENTS.md": 30
 }
