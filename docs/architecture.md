@@ -48,7 +48,7 @@ public/ SPA 或 pywebview 桌面窗口
 - 变更流程：分支 → PR → CI 绿 → squash merge；改门禁文件必须在 PR 正文或提交信息写明 `Guardrail-Change: <理由>`。
 - `gate-integrity` 规则 A：仍存在文件的 limits 条目不得删除；既有 key 上调必须有 `Guardrail-Change:` 声明，新增 key 不得超过 300 行。
 - `gate-integrity` 规则 B：`scripts/guard*`、`scripts/gate-integrity*`、桌面冒烟/安装/图标脚本、`start.bat`、`bun.lock`、`.gitignore`、构建配置和 `.github/workflows/**` 变更都必须声明。
-- `gate-integrity` 规则 C：大小写不敏感的 `^fix\b` 标题会触发回归测试要求；tests diff 必须同时新增 `test`/`it` 声明和 `expect`/`assert` 断言，这是启发式而非语义证明。
+- `gate-integrity` 规则 C：大小写不敏感的 `^fix` 标题会触发回归测试要求；tests diff 必须新增带 `expect`/`assert` 断言的 `test`/`it` 声明，且新增测试文件必须 import/require 至少一个本 PR 改动的源码文件（源码集合为 `src/**`、`public/js/**`、`scripts/**`，排除 `*.md` 与 `scripts/guard-limits.json`；相对导入允许省略扩展名并做 `.js`→`.ts` 映射）。fix PR 若未改动任何源码文件则直接失败——纯文档/配置修正应改用 `docs:`/`chore:` 标题。
 
 ## guard 受管文本文件集合
 

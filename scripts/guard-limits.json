@@ -13,8 +13,8 @@
   "public/styles/accounts.css": 298, "public/styles/base.css": 58,
   "public/styles/dialogs.css": 173, "public/styles/layout.css": 272,
   "public/styles/responsive.css": 81, "scripts/_desktop_smoke_lib.py": 157,
-  "scripts/desktop_smoke.py": 215, "scripts/gate-integrity.d.mts": 20,
-  "scripts/gate-integrity.mjs": 200, "scripts/guard-limits.json": 46,
+  "scripts/desktop_smoke.py": 215, "scripts/gate-integrity.d.mts": 28,
+  "scripts/gate-integrity.mjs": 298, "scripts/guard-limits.json": 46,
   "scripts/guard.mjs": 243, "scripts/install-shortcut.ps1": 36,
   "scripts/make_icon.py": 89,
   "src/account_validation.ts": 50, "src/app.ts": 265,
@@ -23,7 +23,7 @@
   "src/index.ts": 5, "src/security.ts": 28,
   "src/totp.ts": 64, "start.bat": 19,
   "tests/adversarial_regression.test.ts": 236, "tests/api.test.ts": 189,
-  "tests/gate_integrity.test.ts": 87,
+  "tests/gate_integrity.test.ts": 174,
   "tests/importer.test.ts": 80, "tests/proxy.test.ts": 88,
   "tests/totp.test.ts": 40, "tsconfig.json": 22
 }

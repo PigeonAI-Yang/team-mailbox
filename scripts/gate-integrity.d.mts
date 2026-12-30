@@ -18,3 +18,11 @@ export declare function regressionEvidence(diff: string): {
   assertions: number;
   pass: boolean;
 };
+export declare function isSourceFile(rel: string): boolean;
+export declare function extractImportSpecifiers(source: string): string[];
+export declare function resolveImportCandidates(testFile: string, spec: string): string[];
+export declare function relatedRegressionEvidence(input: {
+  diff: string;
+  changedSources: string[];
+  readFile: (rel: string) => string | null;
+}): { testFiles: string[]; relatedFiles: string[]; pass: boolean };
